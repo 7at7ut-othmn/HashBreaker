@@ -1,94 +1,72 @@
-# hasher.py
+# HashBreaker
 
-Utilitaire de hachage de mots de passe en ligne de commande.  
-Supporte plusieurs algorithmes, le salage aléatoire, la vérification timing-safe et l'export JSON.
-
----
-
-## Fonctionnalités
-
-- **6 algorithmes** : MD5, SHA1, SHA256, SHA512, PBKDF2-SHA256, PBKDF2-SHA512
-- **Salt aléatoire** — 32 octets générés via `os.urandom`, encodés en base64
-- **Vérification timing-safe** — utilise `hmac.compare_digest` pour éviter les attaques par timing
-- **Saisie masquée** — `getpass` : le mot de passe n'apparaît pas dans le terminal
-- **Avertissement legacy** — confirmation requise pour MD5 et SHA1
-- **Export JSON** — résultat horodaté (algorithme, salt, hash, timestamp UTC)
-- **Double interface** — mode interactif ou CLI avec flags pour les scripts
-
----
-
-## Prérequis
-
-Python 3.10+ — aucune dépendance externe.
-
----
+Utilitaire en ligne de commande pour hacher et vérifier des mots de passe.
+Python 3.10+, aucune dépendance.
 
 ## Utilisation
 
-### Mode interactif
-
 ```bash
+# Menu interactif
 python hasher.py
+
+# Hacher avec scrypt (mot de passe demandé, saisie masquée)
+python hasher.py -a 7
+
+# Enregistrer le résultat, puis vérifier un mot de passe
+python hasher.py -a 5 -o hash.json
+python hasher.py -f hash.json
+
+# Vérifier sans fichier
+python hasher.py -a 5 --salt-value=<salt> --verify=<hash>
+
+# Retrouver le mot de passe d'un hash à partir d'une liste
+python hasher.py -a 3 --verify=<hash> --crack wordlist.txt
+python hasher.py -f hash.json --crack wordlist.txt
 ```
 
-Le programme affiche le menu des algorithmes, demande le mot de passe (masqué),
-propose un salt, puis offre la vérification et l'export.
+Le cassage ne sert qu'à tester des hashs que l'on possède. C'est aussi une
+démonstration : contre `wordlist.txt`, un hash MD5 ou SHA256 tombe en une
+fraction de seconde, alors que PBKDF2 ou scrypt rendent l'essai très lent.
 
-### Mode CLI
+Sous Windows, remplacer `python` par `py` si besoin.
 
-```bash
-# Hacher avec SHA512 + salt, sortie JSON
-python hasher.py -a 4 -p monmotdepasse --salt --json
-
-# Hacher avec PBKDF2-SHA256, saisie masquée
-python hasher.py -a 5 --salt
-
-# Vérifier un hash existant
-python hasher.py -a 3 -p monmotdepasse --verify <hash>
-```
-
-### Options
-
-| Flag | Description |
+| Option | Description |
 |---|---|
-| `-a N`, `--choice N` | Numéro d'algorithme (1–6) |
-| `-p PWD`, `--password PWD` | Mot de passe en clair (omis → saisie masquée) |
-| `-s`, `--salt` | Générer et appliquer un salt aléatoire |
-| `-v HASH`, `--verify HASH` | Hash à comparer (exit 0 = match, exit 1 = no match) |
-| `--json` | Afficher le résultat en JSON |
+| `-a N` | Algorithme (1 à 7) |
+| `-p PWD` | Mot de passe en clair ; sans cette option, la saisie est masquée |
+| `-s` | Ajouter un salt aléatoire (automatique pour 5, 6 et 7) |
+| `--salt-value SALT` | Utiliser un salt existant |
+| `-i N` | Nombre d'itérations PBKDF2 |
+| `-v HASH` | Hash à vérifier ou à casser |
+| `-f FICHIER` | Export JSON à vérifier ou à casser |
+| `--crack LISTE` | Essayer chaque ligne de LISTE contre le hash cible |
+| `-o FICHIER` | Enregistrer le résultat (n'écrase jamais un fichier) |
+| `--json` | Afficher en JSON |
 
----
+Codes de sortie : `0` succès, `1` mot de passe différent, `2` erreur.
 
 ## Algorithmes
 
-| # | Nom | Sécurité | Remarque |
-|---|---|---|---|
-| 1 | MD5 | ⚠ Legacy | Déprécié — ne pas utiliser pour de nouveaux projets |
-| 2 | SHA1 | ⚠ Legacy | Déprécié — ne pas utiliser pour de nouveaux projets |
-| 3 | SHA256 | ✓ | Bon usage général |
-| 4 | SHA512 | ✓ | Recommandé pour la plupart des cas |
-| 5 | PBKDF2-SHA256 | ✓✓ | Key-stretching, 260 000 itérations |
-| 6 | PBKDF2-SHA512 | ✓✓ | Key-stretching, 260 000 itérations |
+| N° | Nom | Pour des mots de passe ? |
+|---|---|---|
+| 1, 2 | MD5, SHA1 | Non, obsolètes |
+| 3, 4 | SHA256, SHA512 | Non, trop rapides même avec un salt |
+| 5 | PBKDF2-SHA256 | Oui, 600 000 itérations |
+| 6 | PBKDF2-SHA512 | Oui, 210 000 itérations |
+| 7 | scrypt | Oui, environ 128 Mo de mémoire par hash |
 
-> Pour stocker des mots de passe, préférez toujours **PBKDF2** (choix 5 ou 6).
+## Anciens hashs
 
----
+Les versions précédentes utilisaient 260 000 itérations PBKDF2. Les anciens
+exports JSON sont reconnus par `-f`. Avec `--verify`, ajouter `-i 260000`.
 
-## Exemple de sortie JSON
+## À savoir
 
-```json
-{
-  "algorithm": "PBKDF2-SHA256",
-  "salt": "JTEzIY7XOebOI5K7-NdtysWQ-BhzTjXypCNuDeT6-PE=",
-  "hash": "3TtLAR_RdOoFOKvp1R-1uh8ANwNdq3urE3XlMs_KXbg=",
-  "created_at": "2026-06-09T00:36:22Z"
-}
+- `-p` laisse le mot de passe visible dans l'historique et la liste des processus.
+- Sans son salt, un hash ne peut plus être vérifié.
+
+## Tests
+
+```bash
+python -m unittest discover tests
 ```
-
----
-
-## Sécurité
-
-- Ne jamais passer un mot de passe sensible via `-p` dans un environnement partagé (visible dans `ps aux`). Préférer la saisie masquée.
-- Conserver le **salt** avec le hash — sans lui, la vérification est impossible.
-- MD5 et SHA1 sont fournis pour compatibilité uniquement (vérification de checksums, etc.).
